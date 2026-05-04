@@ -148,6 +148,11 @@ class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "envoy"
     sys_version = ""
+    # ESP8266 進入 deep-sleep 或 Wi-Fi 掉線時不送 TCP FIN,沒 timeout 的話
+    # 伺服器 thread 會永遠卡在 rfile.readline() 等下一個 keep-alive 請求 →
+    # 長期執行下來 thread 累積,記憶體一路漲。30s idle 對 5 分鐘輪詢的裝置跟
+    # 15s 自動重整的 dashboard 都綽綽有餘。
+    timeout = 30
 
     def version_string(self) -> str:
         # 預設會回 "envoy " (尾空格)，去掉
@@ -174,16 +179,22 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 n = int(raw_cl)
             except (TypeError, ValueError):
+                # Body 沒讀,keep-alive 下會 stream desync;直接關連線比較安全
+                self.close_connection = True
                 self._send_text("invalid Content-Length", 400)
                 return
             if n < 0 or n > _MAX_BODY_BYTES:
+                self.close_connection = True
                 self._send_text("Content-Length out of range", 411 if n < 0 else 413)
                 return
             if n > 0:
                 try:
                     body_bytes = self.rfile.read(n)
                 except (ConnectionError, OSError):
-                    return  # client gone, nothing more to do
+                    # Client disappeared mid-body or socket timed out.
+                    # Close so handle() loop doesn't retry on a dead/timed-out socket.
+                    self.close_connection = True
+                    return
 
         if path.startswith("/v1/device/"):
             # 裝置端點: headers + body 用 DEBUG 級別 (避免 INFO 把 X-SS-Key 等敏感頭印滿)
