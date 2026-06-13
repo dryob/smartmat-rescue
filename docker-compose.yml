@@ -19,7 +19,12 @@ services:
       - ./data:/data
     environment:
       - LOG_LEVEL=INFO
-      - SMARTMAT_POLL_INTERVAL=300
+      - SMARTMAT_POLL_INTERVAL=${SMARTMAT_POLL_INTERVAL:-300}
+      # ⚠️ HA 可用性由 server watchdog 控制（不是 MQTT expire_after,也不是 HA 整合）。
+      #    MQTT_STALE_AFTER_SEC 必須 >= 3x SMARTMAT_POLL_INTERVAL,否則裝置在下次回報前
+      #    就被標 offline,HA 端 weight/battery/last_seen 變 unavailable(無資料)。
+      #    調長 poll 時務必一起調大,例: poll=5400 -> stale>=16200。
+      - MQTT_STALE_AFTER_SEC=${MQTT_STALE_AFTER_SEC:-1200}
       - SMARTMAT_DB=/data/smartmat.db
       - SMARTMAT_O=${SMARTMAT_O:-0}
       - SMARTMAT_MD=${SMARTMAT_MD:-0}
