@@ -16,7 +16,11 @@ services:
       lan:
         ipv4_address: ${SMARTMAT_IP}
     volumes:
-      - ./data:/data
+      - type: bind
+        source: ./data
+        target: /data
+        bind:
+          create_host_path: false
     environment:
       - LOG_LEVEL=INFO
       - SMARTMAT_POLL_INTERVAL=${SMARTMAT_POLL_INTERVAL:-300}

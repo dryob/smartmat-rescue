@@ -58,6 +58,20 @@ vi .env      # 必填: DNSMASQ_IP / SMARTMAT_IP / DNS_TARGET_IP; 選填: MQTT_*
 - `DNSMASQ_IP`, `SMARTMAT_IP`: 挑兩個 **DHCP 範圍外**的 LAN IP
 - `DNS_TARGET_IP`: 正式部署 = `SMARTMAT_IP`, dev 時可指向 Windows 本機 IP
 
+### 建立資料目錄（僅限全新安裝）
+
+**若已有 `./data` 或資料庫，請跳過這一步，保留原有資料與權限。**
+
+SmartMat 以 UID 1000 執行，SQLite 需要在 `./data`（容器內的 `/data`）建立 `smartmat.db` 和 WAL 等檔案。請使用支援 `bind.create_host_path: false` 的 Docker Compose。缺少目錄時啟動會失敗，避免 Docker 自動建立由 root 擁有的目錄。
+
+首次啟動前，請在 `docker-compose.yml` 所在目錄以 UID 1000 建立 `./data`。以下假設主機與容器使用相同的 UID。
+
+```bash
+[ "$(id -u)" = 1000 ] && mkdir -m 700 ./data
+```
+
+若主機帳號的 UID 不同，請管理員僅在 `./data` 不存在時建立該目錄，指定擁有者與群組為 `1000:1000`、權限為 `0700`。建立失敗時請先停止，勿變更既有路徑。
+
 ### 啟動
 
 ```bash
