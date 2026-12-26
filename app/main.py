@@ -416,24 +416,14 @@ class Handler(BaseHTTPRequestHandler):
         set_tare(device_id, tare)
         LOG.info("tare set: device=%s tare_g=%.2f", device_id, tare)
 
-        # 立刻把 MQTT 的 net 重量更新 (不等下次裝置 /m)
+        # 去皮只重算淨重，不能把舊讀值當成裝置的新回報。
         with db_connect() as conn:
             row = conn.execute(
-                """
-                SELECT weight_g, battery, rssi, measured_at, received_at
-                FROM measurements WHERE device_id=? ORDER BY id DESC LIMIT 1
-                """,
+                "SELECT weight_g FROM measurements WHERE device_id=? ORDER BY id DESC LIMIT 1",
                 (device_id,),
             ).fetchone()
         if row and row["weight_g"] is not None:
-            mqtt_bridge.on_measurement(
-                device_id=device_id,
-                weight_g=row["weight_g"] - tare,
-                weight_raw_g=row["weight_g"],
-                battery=row["battery"],
-                rssi=row["rssi"],
-                measured_at_iso=_to_iso_utc(row["received_at"]),
-            )
+            mqtt_bridge.publish_net_weight(device_id, row["weight_g"] - tare)
         self._send_json({"device_id": device_id, "tare_g": tare})
 
     def _list_measurements(self, qs: dict[str, list[str]]) -> None:
@@ -595,7 +585,7 @@ def _reannounce_all() -> None:
     try:
         with db_connect() as conn:
             for row in conn.execute("SELECT id FROM devices"):
-                mqtt_bridge.on_device_seen(row["id"])
+                mqtt_bridge.announce_device(row["id"])
     except Exception:
         LOG.exception("reannounce failed")
 
