@@ -59,6 +59,8 @@ services:
       - NET_BIND_SERVICE
     command:
       - --keep-in-foreground
+      # Foreground mode still defaults to writing a PID file. Disable it on the read-only rootfs.
+      - --pid-file=
       # NOTE: --log-queries was previously here; removed because it logs every
       # DNS lookup from every LAN device (privacy leak + log noise). Add it back
       # temporarily by un-commenting if you need to debug routing.
