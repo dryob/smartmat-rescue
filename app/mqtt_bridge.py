@@ -91,8 +91,7 @@ def _mk_client():
 
 
 def start(reannounce_cb=None) -> None:
-    """reannounce_cb: called on (re)connect. Should iterate known devices
-    and call on_device_seen for each (to republish HA discovery)."""
+    """On (re)connect, reannounce_cb should call announce_device for each known device."""
     global _client, _reannounce_cb
     if reannounce_cb:
         _reannounce_cb = reannounce_cb
@@ -165,7 +164,8 @@ def _publish_reliable(topic: str, payload: str, retain: bool = True) -> bool:
     return getattr(info, "rc", 0) == 0
 
 
-def _announce_device(device_id: str) -> None:
+def announce_device(device_id: str) -> None:
+    """Publish HA discovery without reporting device activity."""
     if not DISCOVERY or not _client:
         return
     with _lock:
@@ -252,6 +252,11 @@ def _bump_last_seen(device_id: str) -> None:
         _offline_marked.discard(device_id)
 
 
+def publish_net_weight(device_id: str, weight_g: float) -> None:
+    """Update the retained net weight, including recalculations after a tare."""
+    _publish(f"{PREFIX}/{device_id}/weight", f"{weight_g:.2f}", retain=True)
+
+
 def on_measurement(
     device_id: str,
     weight_g: float | None,          # net weight (after tare)
@@ -262,11 +267,11 @@ def on_measurement(
 ) -> None:
     if not _client:
         return
-    _announce_device(device_id)
+    announce_device(device_id)
     _bump_last_seen(device_id)
     _publish(f"{PREFIX}/{device_id}/availability", "online", retain=True)
     if weight_g is not None:
-        _publish(f"{PREFIX}/{device_id}/weight", f"{weight_g:.2f}", retain=True)
+        publish_net_weight(device_id, weight_g)
     if weight_raw_g is not None:
         _publish(f"{PREFIX}/{device_id}/weight_raw", f"{weight_raw_g:.2f}", retain=True)
     if battery is not None:
@@ -286,7 +291,7 @@ def on_device_seen(device_id: str) -> None:
         return
     import datetime as _dt
 
-    _announce_device(device_id)
+    announce_device(device_id)
     _bump_last_seen(device_id)
     _publish(f"{PREFIX}/{device_id}/availability", "online", retain=True)
     now_iso = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
